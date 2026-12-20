@@ -4,7 +4,7 @@ Two adapters teach the same base model different skills. Your server can keep on
 
 In [this example](example.json), one teacher changes the first layer and the other changes the second. Every weighted average test can pass with **one** rank unit. A single update meeting both limits needs **two**. You can check both claims without running an optimizer.
 
-[Research note (PDF)](note.pdf) · [Source](note.typ) · [Certificate](example-report.json) · [Verifier](check.py) · [Lean proofs](Capacity.lean)
+[Research note (PDF)](note.pdf) · [Source](note.typ) · [Certificate](example-report.json) · [Verifier](check.py) · [Lean proofs](LiftBlock.lean)
 
 ## What the bounds mean
 
@@ -76,37 +76,47 @@ This optional step writes five input/report pairs in the current directory, over
 
 *I need someone to Lean on*
 
-Start with `Capacity.inOriginalBasis` in [Capacity.lean](Capacity.lean). It assumes an orthogonal frame per layer, a feasible directional interpolation and a trace budget. From those hypotheses Lean constructs actual shared matrices and bounds both their total rank and their errors in the original coordinates. Remaining work starts at Proposition 2, deriving these data from the universal weighted test. The lift, closedness and separation, the spectral reduction, Propositions 1 and 4, Theorem 5 and the complexity classification are **not** fully formalized.
+Start with `LiftBlock.weighted` and `LiftBlock.shared` in [LiftBlock.lean](LiftBlock.lean). The open step in Proposition 2 is to **obtain a feasible lift from the universal weighted test**, including closedness and separation of the attainable upper set. Attainment of the minimum trace τ and the identity B = ⌈τ⌉ remain on paper.
 
-| Entry | Scope |
+The checked direction starts with a feasible lift. For each layer, the real symmetric block with rows `[P M]` and `[Mᵀ W]` and the matrix `I − P` must be positive semidefinite. Each task's sum of lifted errors must meet its cap. The proofs use common finite index sets for outputs, inputs and calibration columns. Outputs and inputs can have different dimensions. Padding unequal layers or sample counts remains a paper argument.
+
+* With total trace at most an integer **b**, each nonnegative weighting admits its own fit at total rank at most **b**. Zero weights are allowed. The proof stacks calibration columns after scaling by the square roots of the weights, then compresses one loss. It also works layer by layer under separate integer trace caps. This proves the required existence without formalizing the paper’s binary exchange argument.
+* With the same total trace bound and **k ≥ 1**, one fit meets all task caps at total rank at most **b + k − 1**. These are existence proofs. They neither identify the least budget B nor verify the Python search.
+
+| Entry | What Lean checks |
 | --- | --- |
-| `compress`, `bridge` | Existence of an optimum on the fixed-loss slice, independence of fractional columns, support and error bounds |
-| `matrixBound`, `isometry`, `inOriginalBasis` | Theorem 3 from directional hypotheses, with a common finite shape (pad unequal layers on paper) |
-| `sharp` | Both budget predicates for the general family of scalar examples |
-| `balanced` | Theorem 6 loss equivalence given a specified set of zeros. The reduction and bit complexity remain on paper. |
-| [AdapterExample.lean](AdapterExample.lean) | Six checks for the opening example |
+| `from_psd`, `kernel_inclusion`, `factor_schur` | P x = 0 implies Mᵀ x = 0. With P explicitly symmetric, one V satisfies P V = M and yᵀ Vᵀ P V y ≤ yᵀ W y for every y. |
+| `spectral`, `gram`, `sample`, `layer`, `directions` | Derive symmetry from the block, use one frame and factor per layer for all tasks, and bound directional losses by the paper's Gram expression with G = X Xᵀ. |
+| `weighted`, `weighted_per_layer`, `shared` | The lift-to-test direction of Proposition 2 and the bound from a given lift in Theorem 3. M denotes the off-diagonal block and A denotes the fitted update. |
+| [Capacity.lean](Capacity.lean) · `compress`, `bridge`, `matrixBound`, `inOriginalBasis` | Optimal extreme point on the fixed-loss slice, independence of fractional columns, support, matrix rank and original-coordinate error bounds. |
+| `sharp`, `balanced` | Both budget predicates for the scalar tight family and the loss equivalence in Theorem 6 for a specified set of zeros. |
+| [AdapterExample.lean](AdapterExample.lean) | Six checks for the opening example. |
 
-Use Lean 4.36.0 and mathlib at [fc4f59e](https://github.com/leanprover-community/mathlib4/commit/fc4f59e577feb1a4956671bc04ac18aaaf8cd842). With Elan and Git, initialize once, then check the two files sequentially.
+The weighted oracle, the refined bounds in Proposition 4 and Theorem 5, and the full hardness reduction are also outside the formalization. A rational regression test in [tests.py](tests.py) checks a singular 2-by-2 P with a 2-by-3 M, two valid factors and two tasks. The certificate stores P and V, which specify M = P V and the reduced W = Vᵀ P V.
+
+Use Lean 4.36.0 and mathlib at [fc4f59e](https://github.com/leanprover-community/mathlib4/commit/fc4f59e577feb1a4956671bc04ac18aaaf8cd842). With Elan and Git, run these commands in the repository root. The first two initialize dependencies. Keep the generated `Capacity.olean` in Lake's search path for the next file.
 
 ```sh
 lake update
 lake exe cache get
-lake env lean -j1 Capacity.lean
+mkdir -p .lake/build/lib/lean
+lake env lean -j1 -o .lake/build/lib/lean/Capacity.olean Capacity.lean
+lake env lean -j1 LiftBlock.lean
 lake env lean -j1 AdapterExample.lean
 ```
 
-In an already initialized matching mathlib environment the last two commands suffice with absolute source paths. All 26 printed dependencies are limited to propext, Classical.choice and Quot.sound. These are local Lean checks, without separate kernel replay.
+All 46 theorems have `#print axioms` checks (21 in Capacity, 19 in LiftBlock and 6 in AdapterExample). They use only `propext`, `Classical.choice` and `Quot.sound`. We checked them locally with Lean, without separate kernel replay.
 
 ## Build the note
 
 ```sh
-python -c "import typst; typst.compile('note.typ',output='rebuilt.pdf',ignore_system_fonts=True,timestamp=1797552000)"
+python -c "import typst; typst.compile('note.typ',output='rebuilt.pdf',ignore_system_fonts=True,timestamp=1797724800)"
 ```
 
 ## Attribution and licenses
 
 The project maintainer set the research question and evaluation requirements. OpenAI Codex assisted with the derivations, experiments, formal proofs, implementation and writing. This is a research note without external peer review.
 
-* The original Python and Lean source, configuration, command examples and synthetic JSON fixtures use the [MIT License](LICENSE). Keep the copyright and permission notices.
+* The original Python and Lean source (including [LiftBlock.lean](LiftBlock.lean)), configuration, command examples and synthetic JSON fixtures use the [MIT License](LICENSE). Keep the copyright and permission notices.
 * The [note](note.pdf), its [source](note.typ), original tables and README prose use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit *How Much Rank Does a Static LoRA Merge Need?*, the commit and [source repository](https://github.com/Myles-Li/lora-merge-capacity), link the license and indicate changes.
 * Third-party works retain their terms. The handwriting demo uses E. Alpaydin and C. Kaynak, [Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49), UCI, 1998, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), through scikit-learn. We split the sample by parity, regroup labels and transform features. Retain this credit with derived data. Dependencies, fonts and cited works are outside the project's grants.

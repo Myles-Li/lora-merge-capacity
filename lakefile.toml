@@ -1,6 +1,6 @@
 name = "merge_capacity"
 version = "1.0.0"
-defaultTargets = ["Capacity", "AdapterExample"]
+defaultTargets = ["Capacity", "LiftBlock", "AdapterExample"]
 
 [[require]]
 name = "mathlib"
@@ -9,6 +9,9 @@ rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
 
 [[lean_lib]]
 name = "Capacity"
+
+[[lean_lib]]
+name = "LiftBlock"
 
 [[lean_lib]]
 name = "AdapterExample"

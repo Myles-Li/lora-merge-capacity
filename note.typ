@@ -69,7 +69,7 @@ Consequently $tr(W sum_i G_i)$ is bounded in each layer. On the compressed space
 
 *Separation.* If $s in.not err$, strict separation of a point from a closed convex set gives $p != 0$ with $inf_(y in err) p^T y > p^T s$. Upward closure forces $p>=0$. Normalize its sum to one. Every actual fit lifts, so this weighting refutes the test. There is no strict feasibility assumption.
 
-*The converse.* Start with a feasible lift. Block positivity forces $ker P subset.eq ker M^T$ by testing a null vector in the first component with arbitrary scaling. Put $V=P^dagger M$ (local notation). Then $M=P V$, and testing $(-V z,z)$ gives $W ps V^T P V$. Reducing $W$ to this lower bound cannot raise any $H_i$.
+*The converse.* In a feasible block, test $(t x,z)$ for $x in ker P$ and all real $t$. The coefficient $2 x^T M z$ of $t$ must vanish for every $z$. Thus $ker P subset.eq ker M^T$. By symmetry each column of $M$ lies in the range of $P$. Choose any $V$ with $P V=M$, even for singular $P$. Testing $(-V z,z)$ gives $W ps V^T P V$. Replacing $W$ by this lower bound preserves positivity, since the new block form at $(x,z)$ is $(x+V z)^T P (x+V z)$. Since $G_i=X_i X_i^T$, no $H_i$ increases.
 
 Diagonalize $P$ in each layer. Index the orthonormal output directions $u_j$ across layers with layer tags and denote their eigenvalues by $q_j$. For a direction in layer $ell$ write $a_(i j)=u_j^T D_(i ell) X_(i ell)$ and $v_(i j)=u_j^T V_ell X_(i ell)$. The new affine errors are
 $ L_i (q) = sum_j ((1-q_j) norm(a_(i j))^2 + q_j norm(v_(i j)-a_(i j))^2) <= s_i. $
@@ -191,7 +191,11 @@ The lift specializes Bertsimas, Cory-Wright and Pauphilet [8, Eqs. 6–7], espec
 
 *Limits.* The guarantees concern frozen inputs and real updates. For instance, two scalar layers with base weights one, unit input and zero teacher updates can both change by $epsilon$ at calibration cost $2 epsilon^2$, while their composed output changes by $2 epsilon+epsilon^2$. Recomputing downstream activations changes the model of error. Unseen directions can be unconstrained. Rounding factors in deployment requires a new check. Dense SDP blocks and exact polynomial root isolation are for small instances. Folding a merge into dense weights need not accelerate inference.
 
-*Verification and disclosure.* Lean checks the directional compression through the matrix bound, the scalar tight family and the balancing identity. The lift, separation, spectral reduction, refined bounds and complexity argument are proved here on paper. Code and proofs were developed with OpenAI Codex. The experiments are local reproductions and have not undergone external peer review.
+*Formal verification.* For common finite dimensions, Lean derives the factorization, quadratic bound, spectral directions and loss inequalities from a feasible lift. Given trace budget $b in NN$, Lean proves the existence of a shared fit of cost at most $b+k-1$. Each weighting also admits its own fit of cost at most $b$. Lean stacks columns scaled by $sqrt(p_i)$ and compresses one loss as in Section 3. The weighted result also holds with separate caps.
+
+Lean checks the scalar tight family and balancing identity. The test-to-lift direction of Proposition 2, including closedness and separation, remains on paper, as do trace attainment, unequal shapes, the weighted oracle, refined bounds and the full complexity argument.
+
+*Disclosure.* OpenAI Codex assisted with the code, proofs and writing. The experiments are local reproductions and have not undergone external peer review.
 
 #pagebreak()
 = References

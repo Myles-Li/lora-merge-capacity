@@ -73,6 +73,37 @@ class Tests(TestCase):
         q = ck.read(d)
         self.assertEqual(q[0][0][0][0][1,2], -6)
 
+    def test_singular_lift(self):
+        # Output dimension 2, input dimension 3. P has eigenvalues 1/2 and 0.
+        P = sp.ones(2, 2) / 4
+        V = sp.Matrix([[2,-1,3], [0,1,-1]])
+        M, W = P*V, V.T*P*V
+        N = sp.Matrix([[1,0,0], [-1,0,0]])
+
+        def block(A, B):
+            return P.row_join(A).col_join(A.T.row_join(B))
+
+        self.assertTrue(ck.psd(block(M, W)))
+        self.assertTrue(ck.psd(block(M, W + sp.eye(3))))
+        self.assertFalse(ck.psd(block(M + N, W + 100*sp.eye(3))))
+        self.assertFalse(ck.psd(block(M, W - sp.eye(3)/10**30)))
+
+        # Compute the lifted errors from the Gram formula, independently of
+        # the verifier's factor expansion. The same V works for both tasks.
+        tasks = [single([[1,0,1]]*2, [[1,1],[1,0],[0,1]], 5),
+                 single([[0,2,0]]*2, [[1,0],[1,1],[0,0]], 13)]
+        parsed = ck.read(dict(tasks=tasks))
+        for ((D, G),), cap in parsed:
+            self.assertEqual((G.T*(W - M.T*D - D.T*M + D.T*D)).trace(), cap)
+        for Z in (V, V + 17*N):
+            self.assertEqual(P*Z, M)
+            self.assertEqual(Z.T*P*Z, W)
+            rows = [[int(x) for x in row] for row in Z.tolist()]
+            cert = [dict(P=[["1/4"]*2]*2, V=rows)]
+            self.assertEqual(ck.relaxation(parsed, cert), 1)
+            with self.assertRaises(ValueError):
+                ck.relaxation([parsed[0], (parsed[1][0], 13-sp.Rational(1, 10**30))], cert)
+
     def test_spectrum(self):
         I = sp.eye(3)
         self.assertEqual(ck.spectral_upper(2*I), [2,2,2])

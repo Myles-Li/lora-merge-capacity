@@ -450,6 +450,7 @@ theorem balanced (v x : ι → ℝ) (S : Finset ι)
     rw [ident hf,hs,ha]
     simp
 
+#print axioms fullUse
 #print axioms sharp
 #print axioms balanced
 
