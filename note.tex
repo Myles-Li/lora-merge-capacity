@@ -1,0 +1,508 @@
+\documentclass[twoside,11pt]{article}
+\usepackage[preprint]{jmlr2e}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\hypersetup{pdftitle={How Much Rank Does a Static LoRA Merge Need?},pdfauthor={}}
+\ShortHeadings{Rank Budgets for Static LoRA Merging}{}
+\firstpageno{1}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\rk}{rank}
+
+\begin{document}
+\raggedbottom
+\title{How Much Rank Does a Static LoRA Merge Need?}
+\author{}
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+A model has a separate low-rank update for each of several tasks. The serving system can keep only one update. How small can it be if each task has its own error limit? A common way to search is to adjust task weights and fit a low-rank compromise. Even if every weighting admits a satisfactory average, different weightings may need different layers. The system has to choose once.
+
+\textbf{Main result.} On fixed calibration inputs, with squared layer-output error and a common price per rank unit, let $B$ be the smallest budget that passes every weighted test. The minimum total rank $R$ of one simultaneous fit satisfies
+$B\le R\le B+k-1$
+for $k$ tasks whenever a fit exists. Both endpoints are attainable. With two tasks, fixing the layer ranks before testing makes the test exact. Deciding whether the last unit is necessary is NP-hard even for scalar layers with positive teachers.
+
+We apply matrix perspective and extreme-point results to this deployment question. The accompanying CPU implementation verifies small rational instances and can leave a gap open. Its purpose is to distinguish a certificate of insufficient capacity from a failed search. For additive scores we also certify decisions common to every feasible merge. On handwriting, rank limits can force a particular decision even when the calibration caps alone leave it open. The selected merges still trail the base on held-out accuracy.
+
+\end{abstract}
+\begin{keywords}
+LoRA, model merging, rank bounds, semidefinite programming, classification
+\end{keywords}
+
+\section{The two budgets}\label{sec:1}
+Consider $k \ge 1$ tasks and a finite list of real linear layers on the same base. In layer $\ell$ the task update $D_{i\ell}$ and the proposed shared update $M_\ell$ have size $m_\ell \times n_\ell$. The columns of $X_{i\ell}$ are fixed input samples. Counts and dimensions may vary. Write $G_{i\ell}=X_{i\ell} X_{i\ell}^\top$, take $c_i>0$, $t_i\ge 0$, and set $s_i=c_i t_i$. Define
+\[
+  F_i(M)=\sum_\ell\left\|(M_\ell-D_{i\ell})X_{i\ell}\right\|_{\mathrm F}^2,\qquad C(M)=\sum_\ell\rk(M_\ell).
+\]
+$R$ is the least $C(M)$ with $F_i (M)\le s_i$ for every $i$. $B$ is the least nonnegative integer $b$ satisfying
+\[
+  \forall p\in\Delta_k\quad\exists M:\quad C(M)\le b,\qquad\sum_i p_i\bigl(F_i(M)-s_i\bigr)\le0,
+\]
+where $\Delta_k$ is the probability simplex. An empty minimum means infinity. Using normalized residuals instead gives the same universal test by reweighting and renormalizing. It may change a test at a particular $p$. A rank unit costs $m_\ell+n_\ell$ stored scalars in a plain factorization. Total rank measures storage directly only when this price is constant.
+
+\textbf{Example.} With two scalar layers, unit inputs and targets $(1,0)$ and $(0,1)$, set both caps to $3/4$. Putting $1/2$ on the more heavily weighted coordinate passes the average test. Any fixed one-coordinate fit incurs at least one unit of error on the other task. Using $(1/2,1/2)$ gives both errors $1/2$. Thus $B=1$ and $R=2$.
+
+\section{What a weighted test certifies}\label{sec:2}
+\begin{proposition}[weighted oracle]\label{res:1}
+Fix $p$. Suppress the layer index and put
+\[
+  A=\sum_i p_i G_i,\quad Y=\sum_i p_iD_iG_i,\quad V=YA^\dagger,\quad K=VAV^\top.
+\]
+Take $a=\sum_i p_i (F_i (0)-s_i)$. The minimum weighted excess at budget $b$ is $a$ minus the sum of the largest $b$ eigenvalues pooled across all $K_\ell$, padding with zeros. With separate integer rank caps $r_\ell$, take the top $r_\ell$ in each layer instead.
+\end{proposition}
+\begin{proof}
+A vector in $\ker A$ lies in $\ker G_i$ whenever $p_i>0$, so $V A=Y$, even on the boundary of the simplex. Completing the square leaves, per layer,
+\[
+  \left\|(M-V)A^{1/2}\right\|_{\mathrm F}^2-\tr K
+\]
+in addition to the constant. If the columns of $M$ lie in the range of an orthogonal projector $Q$, orthogonal decomposition shows that $M=Q V$ minimizes this term and saves $\tr(Q K)$ from the zero fit. In an eigenbasis the diagonal of $Q$ lies in the unit cube and sums to its rank. Selecting the largest gains attains the bound, including ties and zero directions. This proves attainment. Only $\min(m_\ell,n_\ell)$ eigenvalues per layer can matter.
+\end{proof}\hfill\null\par
+
+\subsection{A simultaneous relaxation}
+Use one symmetric $P_\ell$ on the output space and one symmetric $W_\ell$ on the input space. In every layer require
+\[
+  0\preceq P\preceq I,\qquad\begin{pmatrix}P&M\\ M^\top&W\end{pmatrix}\succeq0.
+\]
+With $\langle A,B\rangle=\tr(A^\top B)$ define the affine quantities
+\[
+  H_i=\sum_\ell\left\langle G_{i\ell},W_\ell-M_\ell^\top D_{i\ell}-D_{i\ell}^\top M_\ell+D_{i\ell}^\top D_{i\ell}\right\rangle.
+\]
+Define $\tau$ as the minimum of $\sum_\ell \tr P_\ell$ subject to these blocks and $H_i\le s_i$. A genuine fit lifts by taking $P$ to project onto its column space and $W=M^\top M$. Conversely, increasing $P$ to $I$ gives $W \succeq M^\top M$, so $F_i (M)\le H_i$. This compares feasibility without rank limits.
+
+\begin{proposition}\label{res:2}
+$B=\lceil\tau\rceil$, including infinite values. Equivalently, the test at $b$ holds precisely when a lift meets the caps with total trace at most $b$. The same equivalence holds for separate rank and trace caps.
+\end{proposition}
+\begin{proof}
+\emph{Closedness.} Under either trace restriction let $\mathcal U$ consist of vectors $y$ with a lift satisfying $H_i\le y_i$. This nonempty convex upper set is closed. To see this, compress each input space onto the span of all sample columns by $M\to M\Pi$, $W\to \Pi W\Pi$, with $\Pi$ the orthogonal projector. Congruence preserves the blocks and every loss. For any convergent sequence of upper bounds the actual errors bound all $M X_i$. Also
+\[
+  H_i-F_i=\sum_\ell\tr\bigl((W_\ell-M_\ell^\top M_\ell)G_{i\ell}\bigr)
+\]
+is bounded with nonnegative summands.
+
+Consequently $\tr(W \sum_i G_i)$ is bounded in each layer. On the compressed space $\sum_i G_i$ is positive definite, hence $W$ and $M$ are bounded. A zero space needs neither variable. Since $0 \preceq P \preceq I$, a convergent subsequence gives a lift at the limit. The same argument gives attainment of finite $\tau$.
+
+\textbf{Separation.} If $s\notin\mathcal U$, strict separation of a point from a closed convex set gives $p \ne 0$ with $\inf_{y\in\mathcal U} p^\top y>p^\top s$. Upward closure forces $p\ge 0$. Normalize its sum to one. Every actual fit lifts, so this weighting refutes the test. There is no strict feasibility assumption.
+
+\textbf{The converse.} In a feasible block, test $(t x,z)$ for $x \in \ker P$ and all real $t$. The coefficient $2 x^\top M z$ of $t$ must vanish for every $z$. Thus $\ker P\subseteq\ker M^\top$. By symmetry each column of $M$ lies in the range of $P$. Choose any $V$ with $P V=M$, even for singular $P$. Testing $(-V z,z)$ gives $W \succeq V^\top P V$. Replacing $W$ by this lower bound preserves positivity, since the new block form at $(x,z)$ is $(x+V z)^\top P (x+V z)$. Since $G_i=X_i X_i^\top$, no $H_i$ increases.
+
+Diagonalize $P$ in each layer. Index the orthonormal output directions $u_j$ across layers with layer tags and denote their eigenvalues by $q_j$. For a direction in layer $\ell$ write $a_{ij}=u_j^\top D_{i\ell}X_{i\ell}$ and $v_{ij}=u_j^\top V_\ell X_{i\ell}$. The new affine errors are
+\[
+  L_i(q)=\sum_j\left((1-q_j)\|a_{ij}\|^2+q_j\|v_{ij}-a_{ij}\|^2\right)\le s_i.
+\]
+For fixed weights, minimize $\sum_i p_i L_i (z)$ over the cube with the same trace restrictions. Select the most negative slopes up to the integer cap, globally or within each layer. This binary choice is optimal by linearity and exchange, and is no worse than $q$. It gives a genuine fit for this weighted test via
+\[
+  M_\ell(z)=\sum_{j\in\ell}z_j u_j u_j^\top V_\ell.
+\]
+Indeed, at binary values the affine losses equal the true losses.\par
+\mbox{This proves Proposition~\ref{res:2}.}
+\end{proof}\hfill\null\par
+
+\clearpage
+\section{One fit for every task}\label{sec:3}
+\begin{theorem}[total rank]\label{res:3}
+If $B$ is finite, $B\le R\le B+k-1$. Otherwise $R$ is infinite.
+\end{theorem}
+\begin{proof}
+A shared fit passes every test. For the upper bound take the directions above at $b=B$ and minimize $\sum_j z_j$ on the cube subject to $L_i (z)\le s_i$. This nonempty compact polytope has an optimal extreme point. Its cost is at most $B$. No budget row is needed. At an extreme point the columns of task slopes for the strictly fractional coordinates are independent. A dependence would permit small shifts of both signs that preserve every loss and stay in the cube. Thus there are at most $k$ fractional coordinates, or at most the rank of the slope matrix. The same argument works if the losses are fixed to $L_i (q)$.
+
+If any coordinate is fractional, at most $B-1$ others can equal one. Otherwise at most $B$ are nonzero. Keep the fractions as coefficients and charge one rank unit per nonzero term. Orthogonality and
+\[
+  (1-z)\|a\|^2+z\|v-a\|^2-\|zv-a\|^2=z(1-z)\|v\|^2\ge0
+\]
+give every required inequality for the same matrices.
+\end{proof}\hfill\null\par
+
+\subsection{Sharpness at every positive budget}
+For any $b,k\ge 1$, take $b-1$ common and $k$ private scalar layers with unit inputs. Teacher $i$ wants all common entries equal to one and private vector $e_i$. Set every cap to $1-1/k^2$. A point mass on one task forces $b$ entries. For any weights take $j$ with $p_j\ge 1/k$, set common entries to one and use private vector $e_j/k$. Its weighted error is $1+1/k^2-2p_j/k$, so $B=b$. Every simultaneous fit needs all entries, and the all-$1/k$ private vector gives error $1-1/k$ with the common entries set to one. Thus $R=b+k-1$. Identical teachers can instead give $R=B$ at any budget. At $B=0$, testing point masses gives $R=0$.
+
+\section{Where the gap comes from}\label{sec:4}
+The scalar construction spreads uncertainty across layers. Within a layer, a symmetric perturbation can also rotate directions. This gives a sharper result for small numbers of layers.
+
+\begin{proposition}[block refinement]\label{res:4}
+For a finite total budget $B$, one can choose a feasible fit with
+\[
+  R\le C(M)\le B+\max\left(0,\sum_\ell f_\ell-1\right),\qquad \sum_\ell\frac{f_\ell(f_\ell+1)}{2}\le k,
+\]
+where the $f_\ell$ count fractional eigenvalues at a trace-minimizing extreme point, with $0\le f_\ell\le m_\ell$. In particular, a single layer and two tasks give $R=B$.
+\end{proposition}
+\begin{proof}
+Hold $V$ fixed after reducing $W$. Vary the symmetric contractions $P$ with $M=P V$, $W=V^\top P V$. The losses $H_i$ are affine in $P$. Minimize total trace under the $k$ caps at an extreme point. If $f_\ell$ eigenvalues are strictly between zero and one, perturbations supported on that eigenspace have dimension $f_\ell(f_\ell+1)/2$. Small perturbations of either sign preserve the spectral bounds. More than $k$ dimensions overall would give a nonzero perturbation preserving all caps, contradicting extremality. Count unit eigenvalues as before and use $\rk(P V)\le \rk(P)$.
+\end{proof}
+\begin{theorem}[fix the allocation first]\label{res:5}
+Suppose every weighting passes with the same vector of integer rank caps $r$, allowing the fit to depend on the weights. There exists a single fit satisfying all task limits with
+\[
+  \sum_\ell\max\bigl(0,\rk(M_\ell)-r_\ell\bigr)\le\left\lfloor\frac{k-1}{2}\right\rfloor.
+\]
+For two tasks this characterizes feasibility at $r$ exactly.
+\end{theorem}
+\begin{proof}
+Use Proposition~\ref{res:2} for the separate caps and again fix $V$. Minimize $H_1$ subject to the other $k-1$ losses, the contraction bounds and the separate trace caps. The initial point ensures the first cap at an optimal extreme point. In each fractional block retain only traceless perturbations, even if its trace cap is slack. The same two-sided argument gives
+\[
+  \sum_{\ell\,:\, f_\ell>0}\left(\frac{f_\ell(f_\ell+1)}{2}-1\right)\le k-1.
+\]
+A fractional block contains at most $r_\ell-1$ unit eigenvalues. Its excess rank is at most $f_\ell-1$, at most half the corresponding summand. Integral blocks have no excess.
+\end{proof}
+For two tasks one can therefore enumerate the maximal allocations allowed by a total budget. A different weight may exclude each allocation. This order of choices also works for any finite downward-closed family of rank vectors, including unequal layer prices. The unit-price bound itself does not transfer to money. Pricing both layers of the opening example at ten changes the gap to ten. With one scalar layer of price two, unit input, target one and cap $1/2$, the cheapest passing budget costs two, while rounding the minimum priced trace up gives one.
+
+\textbf{Three tasks already differ.} Take one two-dimensional layer, $D_i=I$, one unit input per task, respectively $(1,0)^\top$, $(3/5,4/5)^\top$ and $(3/5,-4/5)^\top$, and caps $1/2$. The lift $P=M=W=I/2$ works, so $B=1$. A rank-one output line with unit vector $(a,b)$ must have $a^2\ge 1/2$ by the first task. The smaller absolute projection of the other two inputs is
+\[
+  \left|\left|\frac{3a}{5}\right|-\left|\frac{4b}{5}\right|\right|\le\max\left(\frac35,\frac4{5\sqrt2}\right)<\frac1{\sqrt2}.
+\]
+Even the best projection onto the line violates a cap. The identity works, so $R=2$. This is the familiar three-group obstruction from fair PCA in calibration coordinates.
+
+\clearpage
+\section{The last unit can be hard to decide}\label{sec:5}
+\begin{theorem}\label{res:6}
+Deciding whether $R=B$ is NP-hard even for two tasks with positive rational scalar teachers, unit inputs, equal caps, and the correct value of $B$ given.
+\end{theorem}
+\begin{proof}
+Start with a Partition instance of $n\ge 1$ positive integers of sum $A$. Append $n$ zeros to form $w$ and set
+\[
+  v_j=\frac{2nw_j-A}{4nA},\quad D_+=\mathbf{1}+v,\quad D_-=\mathbf{1}-v,\quad s=n+\|v\|^2.
+\]
+The encoding has polynomial length. The entries of $v$ sum to zero and have magnitude below one. A size-$n$ subset sums to zero in $v$ exactly when the corresponding original entries sum to $A/2$, with zeros available for padding.
+
+For any $x$ the average loss is $\|x-\mathbf{1}\|^2+\|v\|^2$. The uniform test rules out fewer than $n$ active coordinates. Take any complementary pair of size-$n$ supports and put ones on the chosen support. Averaging these two fits gives expected loss $s$ for each task since $\sum_j v_j=0$. Each weighting therefore admits one of the two, proving $B=n$.
+
+A simultaneous fit of cost at most $n$ must attain equality in the average. Thus it has exactly $n$ zeros and ones elsewhere. With zero set $S$, its losses are $s\pm 2\sum_{j\in S}v_j$. Both pass precisely for a balanced subset. Theorem~\ref{res:3} leaves $R=n+1$ in the negative case.
+\end{proof}
+This reduction from Partition gives no strong hardness or constant-factor inapproximability claim. The discrete choice survives even though the fit can freely change all selected coefficients.
+
+\section{Evidence a user can check}\label{sec:6}
+The reference program treats decimal tokens as rationals. A LoRA factor pair is interpreted as $D = \alpha B_0 A_0$ with an explicit effective multiplier. Gram inputs must be positive semidefinite. The verifier computes exactly over these inputs, before any conversion to deployment precision.
+
+\textbf{Lower bounds.} Each witness gives nonnegative rational weights. For the weighted oracle take independent pivot columns $J$ of $A$. The matrix $A_{JJ}$ is positive definite on these indices and $K=Y_{:J}A_{JJ}^{-1}Y_{:J}^\top$ because all remaining columns obey the same dependencies in $A$ and $Y$. The empty case gives zero. The verifier isolates the real roots of the characteristic polynomial over the rationals, counts multiplicities and uses upper endpoints for gains. A strictly positive residual lower bound excludes the budget. At full rank this certifies conflict at every capacity. Failure to exclude does not certify feasibility.
+
+\textbf{Upper bounds.} A submitted factorization is multiplied back out. Exact matrix ranks and all task residuals determine acceptance. A separate witness $(P,V)$ uses $M=P V$ and $W=V^\top P V$. The verifier checks both contraction inequalities by rational elimination and checks the affine errors. A ceiling of this feasible trace bounds $B$ from above only. Theorem~\ref{res:3} can also supply an existential upper bound for $R$. The report distinguishes a stored merge from such a bound.
+
+\textbf{Search.} Dense semidefinite optimization, weighted spectral fits and an optional enumeration of layer allocations propose witnesses. For two tasks, the difference of the two excess losses at an optimal fit is a supergradient of the concave weighted value. Bisection searches for a high lower bound. At an eigenvalue tie, one may need a rotation within the tied subspace. For example, take the identity teacher and two separate coordinate inputs with caps $1/2$. Projecting onto either axis fails. The line $(1,1)$ works. The program tries rotations and rational reconstructions, with no completeness guarantee. Theorem~\ref{res:5} concerns all weights, including those missed numerically.
+
+\subsection{A controlled check of weighting and refitting}
+We generated 80 pairs per regime from independent Gaussian five-vectors normalized to unit length, seed 2761. Given $a,z$, normalize $z$, $a+z$ or $-a+z$ for the second teacher $b$. Inputs are one. On support $S$, the weighted fit has entries $b_j+p(a_j-b_j)$ on $S$ and zero elsewhere. Its errors are $f+c(1-p)^2$ and $g+c p^2$, with $f,g$ the omitted energies and $c=\|(a-b)_S\|^2$. Clipping their crossing to an interval minimizes the worse error there. For $c=0$ both are constant.
+
+We split at coordinate sign changes and solve all pairwise magnitude inequalities for each support, including isolated ties. This enumerates the weights where truncation can select it. Refitting lets $p$ range over the entire unit interval after selection. Exhaustive refitting over all supports gives the reference optimum by convexity or Theorem~\ref{res:5}. Computations use rational arithmetic on the generated binary64 values and a $10^{-8}$ reporting threshold. Table~\ref{tab:1} summarizes the rank-two comparison.
+
+\begin{table}[!ht]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Misses at total rank two & Independent & Similar & Opposed & All \\
+\midrule
+Weighted bound strictly below optimum & 57 & 45 & 58 & 160 \\
+Tuned truncation misses optimum & 57 & 45 & 58 & 160 \\
+Refit after selection misses optimum & 8 & 5 & 7 & 20 \\
+\bottomrule
+\end{tabular}
+\caption{Rank-two tests on 80 pairs per regime. Each entry counts misses.}\label{tab:1}
+\end{table}
+Across 240 pairs the median gap between the rank-two optimum and the worst weighted minimum was 0.00410 (maximum 0.11916). At rank three, tuned truncation still missed that rank-two bound 52 times and refitting missed it zero times. Against the stronger rank-three optimum the corresponding counts were 107 and 5. This is a diagnostic with instance-specific targets, not a failure rate for deployed systems.
+
+\section{A small deployment check}\label{sec:7}
+Using the 1,797-image handwriting sample in scikit-learn \citep{r13}, split digits by parity. Each task predicts the integer quotient of the digit by two. Use 500 training and 128 calibration images per task and hold out the remaining 263 even and 278 odd images. Seed 674 fixes the split and initialization. Fit eight whitened principal coordinates on pooled training data. Each of two parallel linear branches maps four coordinates to five logits. Sum the branches. Train the shared base, freeze it, and train rank-two factors per branch separately on each task. Round features to multiples of $1/256$ and factors to multiples of $1/1024$. Use the task update energy as scale.
+
+The initial cap of 0.75 on each relative squared error was infeasible even at full rank. A sensitivity sweep added 0.80 (also infeasible) and 0.85, 0.875, 0.90, with certified minimum ranks 4, 3, 2 respectively. In Table~\ref{tab:2}, errors are the worse task's energy-normalized losses on each split. Accuracies are percentages on held-out images.
+
+\begin{table}[!ht]
+\centering\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & Rank & Cal. & Held & Even & Odd & Merge ms \\
+\midrule
+Base & 0 & 1.000 & 1.000 & 79.5 & 77.7 & -- \\
+Separate, parity known & 4 each & 0 & 0 & 93.9 & 89.9 & -- \\
+Mean then SVD & 2 & 0.945 & 0.905 & 70.3 & 65.8 & 0.13 \\
+Equal normalized weights & 2 & 0.940 & 0.902 & 74.9 & 68.0 & 0.51 \\
+41-weight search & 2 & 0.898 & 0.860 & 73.0 & 69.8 & 11 \\
+All splits, refit & 2 & 0.897 & 0.859 & 73.0 & 69.8 & 38 \\
+Certified at 0.90 & 2 & 0.898 & 0.861 & 73.4 & 70.1 & 427 \\
+41-weight search & 3 & 0.873 & 0.844 & 74.9 & 67.6 & 12 \\
+All splits, refit & 3 & 0.864 & 0.836 & 74.5 & 68.0 & 53 \\
+Certified at 0.875 & 3 & 0.869 & 0.837 & 74.1 & 69.8 & 394 \\
+41-weight search & 4 & 0.838 & 0.813 & 73.8 & 69.4 & 12 \\
+All splits, refit & 4 & 0.835 & 0.810 & 73.8 & 69.4 & 64 \\
+Certified at 0.85 & 4 & 0.847 & 0.811 & 74.9 & 70.1 & 400 \\
+\bottomrule
+\end{tabular}
+\caption{Handwriting results. Cal. and Held report worst-task relative squared errors. Even and Odd report held-out accuracy in percent. Merge time is in milliseconds.}\label{tab:2}
+\end{table}
+
+The grid uses global truncation at 41 equally spaced weights. The refit baseline uses 45 bisections per allocation. Both can meet the three attainable targets here. Certification adds evidence about smaller budgets and costs substantially more. Each unit stores nine scalars. Keeping two separate adapters costs 72 scalars and requires knowing the task. \textbf{All three certified merges trail the unadapted base on both tasks.} Small branchwise discrepancies need not preserve cancellation or classification margins.
+
+One single-thread CPU run on Windows with Python 3.13 took 5.78 s for the entire handwriting script including imports, preparation (0.23 s), all searches and scoring, with about 188 MiB peak sampled process-tree RSS. Batch scoring from precomputed features took 124--137 microseconds for both held-out sets together (median of 15 per method). The scalar replay took 1.52 s and 20 MiB. These are indicative local costs, without a service stack, routing overhead or a language model.
+
+\section{Relation to earlier results and scope}\label{sec:8}
+LoRA \citep{r1} supplies the factor model. Net Utility \citep[Eq. 2]{r2} uses a layerwise proxy and allocates a global budget across existing components. SLR-Merge \citep[Thm. 1]{r3} gives a regularized single-layer weighted solution. Proposition~\ref{res:1} uses the same regression geometry with singular inputs allowed. Compress then Merge \citep{r4} compresses before combination. CT-Merging \citep{r5} studies common directions and residual scaling. FRA \citep{r6} budgets a fleet of separate adapters. Bit-rate bounds \citep[Thms. 3--4]{r7} ask a different coding question.
+
+The lift specializes \citet[Eqs. 6--7]{r8}, especially their strengthened regression block. The dimension count is an application of \citet[Lemma 1]{r9}. Related techniques include sparse-program rounding \citep[Thm. 2.1]{r10} and fair PCA \citep[Thms. 1.1 and 1.7]{r11}. The single-layer count follows the latter approach. Keeping separate blocks prevents artificial cross-layer mixing. The hardness argument is related to two-scenario robust selection \citep{r12}. Here the continuous fit is forced to a binary choice at equality. We claim an application of these tools, including the allocation-specific certificate and sharp examples, without a priority claim for the optimization machinery.
+
+\textbf{Limits.} The guarantees concern frozen inputs and real updates. For instance, two scalar layers with base weights one, unit input and zero teacher updates can both change by $\epsilon$ at calibration cost $2 \epsilon^2$, while their composed output changes by $2 \epsilon+\epsilon^2$. Recomputing downstream activations changes the model of error. Unseen directions can be unconstrained. Rounding factors in deployment requires a new check. Dense SDP blocks and exact polynomial root isolation are for small instances. Folding a merge into dense weights need not accelerate inference.
+
+\textbf{Formal verification.} For common finite dimensions, Lean derives the factorization, quadratic bound, spectral directions and loss inequalities from a feasible lift. Given trace budget $b\in\mathbb N$, Lean proves the existence of a shared fit of cost at most $b+k-1$. Each weighting also admits its own fit of cost at most $b$. Lean stacks columns scaled by $\sqrt{p_i}$ and compresses one loss as in Section~\ref{sec:3}. The weighted result also holds with separate caps.
+
+Lean checks the scalar tight family and balancing identity. The test-to-lift direction of Proposition~\ref{res:2}, including closedness and separation, remains on paper, as do trace attainment, unequal shapes, the weighted oracle, refined bounds and the full complexity argument.
+
+\textbf{Disclosure.} OpenAI Codex assisted with the code, proofs and writing. The experiments are local reproductions and have not undergone external peer review.
+
+\section{Which decisions survive merging?}\label{sec:9}
+
+A deployment team may want to know whether a particular image will keep its label under \textbf{every} merge that passes calibration. On the handwriting split, 497 of the 541 held-out images are classified correctly by their own adapters. At total rank at most two and relative cap 0.90, we can certify 164 of these as correct for every feasible merge. For 137 of those 164 we can actually reverse the decision if the rank cap is removed. Each reversal can use a different merge.
+
+This section assumes a fixed additive classifier. At query $x=(x_\ell)_\ell$ its scores are
+\[
+  f_M (x) = f_0 (x) + \sum_\ell M_\ell x_\ell .
+\]
+All branches have the same output labels. The base scores and query features stay fixed as the merge changes. The task determines the reference adapter. A guarantee concerns a supplied query. The label is needed only to judge correctness.
+
+\subsection{One specified merge}
+
+Let $a$ be the teacher's top class and $m$ its score minus the largest other score. For two branches write $u,v$ for the respective changes from the teacher and $d=u+v$. A reversal or tie against a rival $j$ requires
+\[
+  m\le d_j-d_a\le\max_i d_i-\min_i d_i\le\sqrt2\,\|d\|\le 2\sqrt{\|u\|^2+\|v\|^2}.
+\]
+The penultimate step is Cauchy--Schwarz on a difference of coordinate vectors, as in standard margin certification \citep{r14}. If any of the last three bounds is strictly smaller than $m$, the teacher's winner survives. Directly checking all new score differences gives the exact unique-winner test. Checking only the previous runner-up can miss another class.
+
+\textbf{Batch check.} Suppose only the total two-branch squared error $F$ is known on the batch. Every set of lost correct answers costs at least the sum of their squared margins divided by four. Sort the correct margins and take the longest prefix whose squared sum is at most $4F$. Its length bounds the number lost, since replacing any entry by a smaller one cannot raise the cost. A tie is possible at equality by moving the winner down and the rival up by $m/4$ on each branch. The energy calculation allows separate movements per example. One shared matrix may be much more constrained.
+
+\textbf{A blind direction.} Use two features and two scores with base $(1,0)$ and zero teacher update. A rank-one matrix with rows $(0,-2)$ and $(0,0)$ costs zero on the first coordinate vector but changes the winner on the second. A calibration cap alone cannot cover arbitrary new directions.
+
+\subsection{Two held-out images}
+
+The model groups neighboring digits in pairs. Image 1414 (zero-based) is an 8. At budget two, both relative caps set to 0.90 force every feasible merge to assign the class \{8, 9\}. Removing the rank cap allows a pair of rank-four matrices with relative squared errors 0.8964 and 0.8985 that assigns \{2, 3\}. Its score for that class exceeds the old winner's score by about 0.125 in the original units. Image 746 is a 4. Under the same rank-two limits, every feasible merge assigns \{6, 7\} even though the teacher was right.
+
+\section{Certifying a family of merges}\label{sec:10}
+
+\begin{theorem}[a quadratic bound for one allocation]\label{res:7}
+Fix rank caps $r_\ell$, weights $p \in \Delta_k$, and suppress the layer index where possible. Write
+\[
+  G=\sum_i p_iG_i,\qquad Y=\sum_i p_iD_iG_i,\qquad e_G(A)=\tr(AGA^\top).
+\]
+For each layer choose a center $C$, a symmetric weight matrix $H \succeq 0$, a symmetric $S \succeq 0$ and a number $\alpha \ge 0$. Set $J=Y-C H$. Require
+\[
+  \begin{pmatrix} S+\alpha I&J\\J^\top&G-H\end{pmatrix}\succeq0.
+\]
+Every $M$ with $\rk M_\ell \le r_\ell$ and $F_i(M)\le s_i$ satisfies
+\begin{gather*}
+  \sum_\ell e_{H_\ell}(M_\ell-C_\ell)\le E,\\
+  E=\sum_i p_i s_i+\sum_\ell\left(\tr S_\ell+\alpha_\ell r_\ell+e_{H_\ell}(C_\ell)-\sum_i p_i e_{G_{i\ell}}(D_{i\ell})\right).
+\end{gather*}
+\end{theorem}
+\begin{proof}
+Let $Q$ project orthogonally onto the columns of $M$ in a layer. Apply the block inequality by congruence with $[Q \quad -M]$ and take traces. Since $Q M=M$, $\tr Q\le r$ and $\tr(Q S Q)\le \tr S$, this yields
+\[
+  0\le\tr S+\alpha r-2\tr(JM^\top)+e_{G-H}(M).
+\]
+For the trace bound, use $Q^2=Q$ and $\tr((I-Q)S(I-Q))\ge 0$. Expand the right side to obtain
+\[
+  \sum_i p_i e_{G_i}(M-D_i)-e_H(M-C)+\tr S+\alpha r+e_H(C)-\sum_i p_i e_{G_i}(D_i).
+\]
+Sum over layers and apply the task caps.
+\end{proof}
+A negative $E$ rules out the entire allocation. For $E\ge 0$, the bound limits movement in the measured directions even if the center itself fails a cap. This is a certificate that a proposed region contains all feasible merges. It need not be the smallest such region.
+
+\subsection{How to propose a region}
+
+For nonsingular $G$, use a rounded fixed-allocation oracle from Section~\ref{sec:2} as the center. Try $H=\theta G$ with $0<\theta<1$. For an interior rank $r$ the search takes
+\[
+  \theta\approx\max\left(0.001,\,0.995\left(1-\frac{\sigma_{r+1}}{\sigma_r}\right)\right),
+\]
+where the values $\sigma_j$ are the singular values of $Y G^{-1/2}$, listed in descending order. At a small gap the retained directions can rotate with little change to the loss. A smaller $\theta$ reduces the penalty for movement. The code floors the denominator at $10^{-15}$ and uses $\theta=0.995$ at either endpoint rank.
+
+Set $K=J (G-H)^{-1} J^\top$. Use a nonnegative cutoff $\alpha$ between retained and omitted eigenvalues of $K$ when both exist. Approximate the positive part of $K-\alpha I$ for $S$. Numerical rounding and padding are proposals. The checker recomputes the full block and $E$ over the rationals. To ignore rank, use $C=Y G^{-1}$, $H=G$ and $S=0$, $\alpha=0$.
+
+\section{From calibration to a supplied query}\label{sec:11}
+
+\begin{corollary}[fixed winner]\label{res:8}
+Use a region from Theorem~\ref{res:7} with $E\ge 0$. Solve $H_\ell y_\ell=x_\ell$ and put
+\[
+  h=\sum_\ell y_\ell^\top x_\ell,\qquad z=f_C(x).
+\]
+If a class $a$ beats a rival $j$ at the center with
+\[
+  z_a-z_j>\sqrt{2hE},
+\]
+then every feasible merge in this allocation ranks $a$ strictly above $j$. An unsolvable system gives no certificate by this rule.
+\end{corollary}
+\begin{proof}
+Write $A_\ell=M_\ell-C_\ell$, $d=\sum_\ell A_\ell x_\ell$. In each layer apply nonnegativity of the $H_\ell$ quadratic form to row $j$ of $A_\ell$ minus $t y_\ell^\top$ and row $a$ plus $t y_\ell^\top$. Adding and bounding the two row energies by the full energy gives, for every real $t$,
+\[
+  2t(d_j-d_a)\le E+2t^2h.
+\]
+Since $h=\sum_\ell y_\ell^\top H_\ell y_\ell\ge 0$, two cases suffice. If $h=0$ this forces $d_j=d_a$. Otherwise take $t=(d_j-d_a)/(2h)$ to get $(d_j-d_a)^2\le 2 h E$. The strict gap therefore survives.
+\end{proof}
+\textbf{Which choices can vary?} Enumerate all allocations summing to the budget, bounded by each layer's smaller dimension. Clip the budget to the sum of those dimensions first. Every cheaper vector extends to such an allocation by adding units where space remains. For each allocation, either exclude it or prove every comparison against the same class $a$. Each rival can use its own region. The winning class must agree across allocations. Before reporting a fixed decision we require an actual shared fit within the budget, so the family is nonempty. A failed comparison is inconclusive.
+
+\subsection{What is known and what changes here}
+
+Margin protection by score differences is standard \citep[Prop. 1]{r14}. MaLoRA \citep[Thm. 3.3]{r15} studies normalized margins for nonnegative mixtures under structured training assumptions. Predictive multiplicity \citep{r16} asks whether similarly performing models disagree. Regression studies also bound predictions over sets of good fits \citep{r17}. Our question combines separate calibration caps, a total rank budget and a supplied additive head.
+
+Theorem~\ref{res:7} uses familiar projection and semidefinite arguments \citep{r8}. Singular gaps already enter the geometry of low-rank approximation \citep[Lemma 7]{r18}. Our use of a gap is only a search heuristic. The application here is a reusable rational test covering all rank allocations, paired with explicit decision reversals when only the rank restriction is removed. It makes no probabilistic coverage claim.
+
+\begingroup\emergencystretch=2em
+\textbf{Formal verification.} For common finite dimensions, \texttt{Decision.lean} proves the quadratic bound (\texttt{enclosure}) and the strict score comparison (\texttt{compare\_models}). It also checks the margin inequalities, the batch cost, the cheapest-set comparison and both boundary examples in Section~\ref{sec:9}. The allocation proof uses integer layer limits that bound the ranks. The numerical search, enumeration code and data tables are outside Lean.\par
+\endgroup
+
+\clearpage
+\section{Decision audit on handwriting}\label{sec:12}
+
+The splits, fits and limits are those of Section~\ref{sec:7}. This is a retrospective test on the same data. On each split the denominator for preservation is the number classified correctly by the task-specific adapters (235 of 256 calibration images, 497 of 541 held-out images). There were no top ties for these teachers or the three selected merges. A changed prediction can go from one wrong class to another.
+
+\subsection{One selected merge per budget}
+
+\begin{table}[!ht]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Split & Rank & Branch & Sum & Range & Kept & Lost & Corrected & Changes \\
+\midrule
+Calibration & 2 & 20 & 46 & 61 & 168 & 67 & 7 & 81 \\
+Calibration & 3 & 26 & 49 & 68 & 171 & 64 & 6 & 77 \\
+Calibration & 4 & 30 & 55 & 79 & 168 & 67 & 7 & 80 \\
+Held out & 2 & 52 & 105 & 143 & 373 & 124 & 15 & 143 \\
+Held out & 3 & 54 & 115 & 154 & 375 & 122 & 14 & 140 \\
+Held out & 4 & 56 & 129 & 173 & 377 & 120 & 15 & 138 \\
+\bottomrule
+\end{tabular}
+\caption{Preservation checks and observed changes for one merge per budget. Counts refer to 256 calibration or 541 held-out images.}\label{tab:3}
+\end{table}
+
+In Table~\ref{tab:3}, Branch, Sum and Range count sufficient checks from Section~\ref{sec:9} using the two separate energies, the norm of their summed score change and its coordinate range. Kept and Lost refer to originally correct images. Corrected counts teacher errors that became correct. Changes counts all switches. The sorted batch check gave zero guaranteed correct answers for every selected fit on each task and split, even using its actual energy there.
+
+At rank two the selected merge kept 373 and corrected 15, for 388 correct. Relative to the base, it lost 54 and gained 17. Table~\ref{tab:4} gives the directly evaluated counts for the alternatives. Each column fixes the same total rank. Among the controls, only grid and refit met both caps at all three budgets.
+
+\begin{table}[!ht]
+\centering\small
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Correct out of 541 & Rank 2 & Rank 3 & Rank 4 \\
+\midrule
+Mean then SVD & 368 & 360 & 361 \\
+Equal weights & 386 & 381 & 390 \\
+41 weights & 386 & 385 & 387 \\
+All splits, refit & 386 & 385 & 387 \\
+Selected merge & 388 & 389 & 392 \\
+\bottomrule
+\end{tabular}
+\caption{Held-out correct predictions at matched total ranks.}\label{tab:4}
+\end{table}
+
+For comparison, the base got 425 correct. Routing by known task got 497 with two separate adapters. The three selected fits met the calibration constraints while each fell short of the base. Increasing the rank also changed the cap, so differences across columns do not isolate the effect of rank.
+
+\clearpage
+\section{Decisions shared by every feasible merge}\label{sec:13}
+
+The certificates use fixed features and base scores. Labels enter the evaluation of correctness. The counts in Table~\ref{tab:5} are certified lower bounds under the rank restriction. Without rank limits, every supplied query was resolved by a strict comparison or a feasible reversal.
+
+\begin{table}[!ht]
+\centering\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Split & Rank & Cap & Free & Kept & Extra & Lost & Fixed class \\
+\midrule
+Calibration & 2 & 0.900 & 7 & 75 & 68 & 2 & 79 \\
+Calibration & 3 & 0.875 & 24 & 29 & 5 & 1 & 30 \\
+Calibration & 4 & 0.850 & 65 & 67 & 2 & 3 & 70 \\
+Held out & 2 & 0.900 & 27 & 164 & 137 & 5 & 176 \\
+Held out & 3 & 0.875 & 58 & 72 & 14 & 2 & 74 \\
+Held out & 4 & 0.850 & 140 & 146 & 6 & 10 & 162 \\
+\bottomrule
+\end{tabular}
+\caption{Certified decisions across all feasible merges. Each cap limits relative squared error on each task.}\label{tab:5}
+\end{table}
+
+\textbf{Free} counts originally correct predictions guaranteed to survive without any rank restriction. \textbf{Kept} adds the rank restriction. \textbf{Extra} is the difference. For each extra image we verified a higher-rank pair of matrices meeting the same two caps and reversing that decision. \textbf{Lost} counts originally correct predictions forced to a specific wrong class. \textbf{Fixed class} counts all images with a certified common winner, whether right or wrong.
+
+At rank two, 102 of 247 even-task and 62 of 250 odd-task correct answers are protected. Of the 176 fixed decisions, 168 preserve the teacher prediction, including four wrong answers. Five correct answers become wrong and three errors are corrected.
+
+Among the 137, 14 and 6 extra correct retentions, we also sought stronger reversals. We found a competing class more than 0.1 above the fixed winner in 134, 9 and 5 cases, respectively, in the original logit units. This threshold is a retrospective sensitivity check and depends on score scaling.
+
+The selected, grid and refit merges disagreed on 2, 14 and 16 held-out images at ranks two, three and four. We then held one factor per branch fixed at a refit and varied the other to reverse a comparison. Exact checks confirmed disagreement on 42, 181 and 203 images, including the ordinary cases. This leaves 323, 286 and 176 unresolved, respectively. Each image can have a different witness.
+
+\subsection{Search and independent checks}
+
+At ranks two, three and four the surviving allocations were respectively $(1,1)$, both $(1,2)$ and $(2,1)$, and $(2,2)$. For each, we tried seven mixtures near a weighted fit and included 21 unrestricted mixtures. A single task's own calibration ellipsoid certified zero correct retentions across these tests. For an unresolved unrestricted decision we also searched along the metric inverse applied to the query, shifting two class rows in opposite directions. Bisection proposed either a separating weight for each rival or a new fit. We checked each reversal directly. This resolves this finite audit without a completeness assumption about bisection.
+
+All checks use rational inputs, including exact binary64 base values. Scores use the integer feature grid, multiplying all logits by 256. The second implementation checks the blocks by characteristic polynomials and recomputes the comparisons. Repeated queries across budgets refer to the same images. These tests cover the supplied images with a fixed additive classifier. They give no guarantee for future draws or nonlinear downstream layers.
+
+\begin{thebibliography}{18}
+\bibitem[Hu et~al.(2022)]{r1}
+\textnormal{[1]} E. J. Hu et al. LoRA: Low-Rank Adaptation of Large Language Models. ICLR, 2022.
+\href{https://arxiv.org/abs/2106.09685}{arXiv:2106.09685}
+
+\bibitem[Amballa et~al.(2026)]{r2}
+\textnormal{[2]} A. Amballa et al. Not All Ranks Are Equal: Budget-Aware LoRA Merging Across Tasks. 2026.
+\href{https://arxiv.org/abs/2609.22237v1}{arXiv:2609.22237v1}
+
+\bibitem[Aharoni and Wolf(2026)]{r3}
+\textnormal{[3]} G. Aharoni and L. Wolf. Implicit Orthogonal Routing in LoRA Merging. 2026.
+\href{https://arxiv.org/abs/2612.16644v1}{arXiv:2612.16644v1}
+
+\bibitem[He et~al.(2026)]{r4}
+\textnormal{[4]} Z. He et al. Compress then Merge: From Multiple LoRAs into One Low-Rank Adapter. ICML, 2026.
+\href{https://proceedings.mlr.press/v306/he26h.html}{PMLR 306, 41212--41243}
+
+\bibitem[Ryum and Kang(2026)]{r5}
+\textnormal{[5]} K. Ryum and J. Kang. CT-Merging: Consensus Directions and Task-Specific Scaling for LoRA Adapter Merging. 2026.
+\href{https://arxiv.org/abs/2607.20561v2}{arXiv:2607.20561v2}
+
+\bibitem[Li and Voigt(2026)]{r6}
+\textnormal{[6]} S. Li and T. Voigt. LoRA on a Budget: Function-Aware Post-Hoc Compression for Adapter Fleets. 2026.
+\href{https://arxiv.org/abs/2610.36386v1}{arXiv:2610.36386v1}
+
+\bibitem[Pathak and Garg(2026)]{r7}
+\textnormal{[7]} S. Pathak and S. Garg. A Rate-Distortion Function for Model Merging. 2026.
+\href{https://doi.org/10.5281/zenodo.20503108}{doi:10.5281/zenodo.20503108}
+
+\bibitem[Bertsimas et~al.(2023)]{r8}
+\textnormal{[8]} D. Bertsimas, R. Cory-Wright and J. Pauphilet. A new perspective on low-rank optimization. Mathematical Programming, 2023.
+\href{https://doi.org/10.1007/s10107-023-01933-9}{doi:10.1007/s10107-023-01933-9}
+
+\pagebreak
+\bibitem[Li and Xie(2023)]{r9}
+\textnormal{[9]} Y. Li and W. Xie. On the Exactness of Dantzig-Wolfe Relaxation for Rank Constrained Optimization Problems, 2023.
+\href{https://arxiv.org/pdf/2210.16191v3#page=11}{arXiv:2210.16191v3, p. 11}
+
+\bibitem[Askari et~al.(2022)]{r10}
+\textnormal{[10]} A. Askari, A. d'Aspremont and L. El Ghaoui. Approximation Bounds for Sparse Programs, 2022.
+\href{https://doi.org/10.1137/21M1398677}{doi:10.1137/21M1398677}
+
+\bibitem[Tantipongpipat et~al.(2019)]{r11}
+\textnormal{[11]} U. Tantipongpipat et al. Multi-Criteria Dimensionality Reduction with Applications to Fairness. NeurIPS, 2019.
+\href{https://proceedings.neurips.cc/paper_files/paper/2019/file/2201611d7a08ffda97e3e8c6b667a1bc-Paper.pdf}{Proceedings PDF}
+
+\bibitem[Kasperski et~al.(2013)]{r12}
+\textnormal{[12]} A. Kasperski, A. Kurpisz and P. Zieliński. Approximating the min--max (regret) selecting items problem. Information Processing Letters, 2013.
+\href{https://doi.org/10.1016/j.ipl.2012.10.001}{doi:10.1016/j.ipl.2012.10.001}
+
+\bibitem[Alpaydin and Kaynak(1998)]{r13}
+\textnormal{[13]} E. Alpaydin and C. Kaynak. Optical Recognition of Handwritten Digits. UCI Machine Learning Repository, 1998. CC BY 4.0. Subset supplied by scikit-learn, repartitioned and transformed here.
+\href{https://doi.org/10.24432/C50P49}{doi:10.24432/C50P49}
+
+\bibitem[Tsuzuku et~al.(2018)]{r14}
+\textnormal{[14]} Y. Tsuzuku, I. Sato and M. Sugiyama. Lipschitz-Margin Training: Scalable Certification of Perturbation Invariance for Deep Neural Networks. NeurIPS, 2018.
+\href{https://arxiv.org/pdf/1802.04034#page=3}{arXiv:1802.04034}
+
+\bibitem[Xu et~al.(2026)]{r15}
+\textnormal{[15]} Z. Xu et al. A Margin Perspective on LoRA: Robustness to Catastrophic Forgetting and Adapter Merging (MaLoRA), 2026.
+\href{https://arxiv.org/pdf/2611.14397v1#page=8}{arXiv:2611.14397v1}
+
+\bibitem[Marx et~al.(2020)]{r16}
+\textnormal{[16]} C. Marx, F. Calmon and B. Ustun. Predictive Multiplicity in Classification. ICML, 2020.
+\href{https://proceedings.mlr.press/v119/marx20a.html}{PMLR 119, 6765-6774}
+
+\bibitem[Nguyen et~al.(2026)]{r17}
+\textnormal{[17]} H. Nguyen et al. When Does Model Multiplicity Affect Prediction Intervals? A Sharp Phase Transition. UAI, 2026.
+\href{https://proceedings.mlr.press/v337/nguyen26c.html}{PMLR 337, 4873-4889}
+
+\bibitem[Barber and Ha(2017)]{r18}
+\textnormal{[18]} R. F. Barber and W. Ha. Gradient descent with nonconvex constraints: local concavity determines convergence, 2017.
+\href{https://arxiv.org/pdf/1703.07755v3#page=14}{arXiv:1703.07755v3}
+\end{thebibliography}
+
+\medskip
+\noindent\small Original text and tables licensed under \href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}. Cite by title, version and \href{https://github.com/Myles-Li/lora-merge-capacity}{repository}. Third-party materials remain under their own terms.
+\end{document}

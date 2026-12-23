@@ -4,11 +4,11 @@ Two adapters teach the same base model different skills. Your server can keep on
 
 In [this example](example.json), one teacher changes the first layer and the other changes the second. Every weighted average test can pass with **one** rank unit. A single update meeting both limits needs **two**. You can check both claims without running an optimizer.
 
-**Which answers survive the merge?** Version 1.1.0 adds a check for classifiers that add scores from fixed features. In a handwriting test, the separate adapters got 497 of 541 held-out images right. With total rank at most two and a relative squared error limit of 0.90 per task, **every** feasible merge keeps at least 164 of those answers right. The same constraints force five correct answers to become mistakes. The selected merge got 388 right, below the base model's 425.
+**Which answers survive the merge?** We check classifiers that add scores from fixed features. In a handwriting test, the separate adapters got 497 of 541 held-out images right. With total rank at most two and a relative squared error limit of 0.90 per task, **every** feasible merge keeps at least 164 of those answers right. The same constraints force five correct answers to become mistakes. The selected merge got 388 right, below the base model's 425.
 
-[Download v1.1.0 and checksums](https://github.com/Myles-Li/lora-merge-capacity/releases/tag/v1.1.0) · [Earlier version](https://github.com/Myles-Li/lora-merge-capacity/commit/b61169f89e762d9b77fe3b61962be17c2093e03c)
+[Download v1.1.1 and checksums](https://github.com/Myles-Li/lora-merge-capacity/releases/tag/v1.1.1) · [Previous release](https://github.com/Myles-Li/lora-merge-capacity/releases/tag/v1.1.0) · [Earlier version](https://github.com/Myles-Li/lora-merge-capacity/commit/b61169f89e762d9b77fe3b61962be17c2093e03c)
 
-[Research note (PDF)](note.pdf) · [Source](note.typ) · [Certificate](example-report.json) · [Verifier](check.py) · [Lift proofs](LiftBlock.lean) · [Decision proofs](Decision.lean)
+[Research note (PDF)](note.pdf) · [LaTeX source](note.tex) · [Build instructions](BUILD.md) · [Certificate](example-report.json) · [Verifier](check.py) · [Lift proofs](LiftBlock.lean) · [Decision proofs](Decision.lean)
 
 ## What the bounds mean
 
@@ -157,14 +157,23 @@ All 73 theorems have `#print axioms` checks (21 in Capacity, 19 in LiftBlock, 6 
 
 ## Build the note
 
+Version 1.1.1 changes the layout and build tools. The results, experiments and scope of the Lean proofs are unchanged from v1.1.0. The Lean package retains its code version. The manuscript uses the official JMLR preprint style. It is an independent research note.
+
+With Tectonic on your PATH, run these commands from the repository root. The first build fetches the [pinned style](BUILD.md) from the official repository and checks its SHA-256 digest.
+
 ```sh
-python -c "import typst; typst.compile('note.typ',output='rebuilt.pdf',ignore_system_fonts=True,timestamp=1797897600)"
+python -m pip install -r requirements-paper.txt
+python -B build.py --fetch-style --output rebuilt.pdf
+python -B check_pdf.py rebuilt.pdf
 ```
+
+See [BUILD.md](BUILD.md) for offline use and the earlier [Typst source](note.typ).
 
 ## Attribution and licenses
 
 The project maintainer set the research question and evaluation requirements. OpenAI Codex assisted with the derivations, experiments, formal proofs, implementation and writing. This is a research note without external peer review.
 
 * The original Python and Lean source (including the decision audit, tests and [Decision.lean](Decision.lean)), configuration, command examples and synthetic JSON fixtures use the [MIT License](LICENSE). Keep the copyright and permission notices.
-* The [note](note.pdf), its [source](note.typ), original tables and README prose use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit *How Much Rank Does a Static LoRA Merge Need?*, the version (v1.1.0) or archive digest and [source repository](https://github.com/Myles-Li/lora-merge-capacity), link the license and indicate changes.
+* The [note](note.pdf), its [LaTeX source](note.tex), [archived source](note.typ), original tables, README and build instructions use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit *How Much Rank Does a Static LoRA Merge Need?*, the version (v1.1.1) or archive digest and [source repository](https://github.com/Myles-Li/lora-merge-capacity), link the license and indicate changes.
+* The manuscript starter and the two paper utilities, [build.py](build.py) and [check_pdf.py](check_pdf.py), carry their own [MIT notice](STYLE-LICENSE). The official JMLR style is obtained separately and retains its upstream terms.
 * Third-party works retain their terms. The handwriting demo uses E. Alpaydin and C. Kaynak, [Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49), UCI, 1998, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), through scikit-learn. We split the sample by parity, regroup labels and transform features. Retain this credit with derived data. Dependencies, fonts and cited works are outside the project's grants.
